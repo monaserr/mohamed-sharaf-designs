@@ -1,148 +1,318 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Footer from './components/Footer.jsx'
-import WorkCard from './components/WorkCard.jsx'
 
-const WORKS = [
-  { title:'Identity Systems', tag:'Branding', img:'images/branding.jpg', desc:'Logos, palettes and type systems built to stay consistent everywhere.', tall:true },
-  { title:'Social Campaigns', tag:'Graphic Design', img:'images/graphic.jpg', desc:'Scroll-stopping post systems with a repeatable visual rhythm.' },
-  { title:'Product Interfaces', tag:'UI / UX', img:'images/ux.jpg', desc:'Clean flows and components, designed mobile-first.' },
-  { title:'Editorial & Print', tag:'Print', img:'images/tools.jpg', desc:'Posters, brochures and layouts with strong hierarchy.', tall:true },
-  { title:'Art Direction', tag:'Concept', img:'images/art.jpg', desc:'Mood, colour and composition direction for full campaigns.' },
-  { title:'Sketch to Screen', tag:'Process', img:'images/sketch.jpg', desc:'Every project starts on paper before it becomes pixels.' },
+/* Faithful React conversion of the original Mohamed Sharaf Designs artifact
+   (~/workspace/ts-spaces/mohamed-sharaf-designs/index.html) — same structure,
+   class names, copy, colours, Jost typography and imagery. The original
+   vanilla JS (theme, menu, projects, lightbox, parallax, reveal, cursor)
+   is ported to React state/effects below. */
+
+/* projects — ratio is each image's real width/height, so every card
+   is sized to its picture and resizes when the picture changes */
+const PROJECTS = [
+  { name: 'living area', meta: '2026 · contemporary minimal luxury', imgs: ['assets/living-4.jpg', 'assets/living-3.jpg'], ratios: ['1280/1600', '1280/1600'], alt: 'Living Area interior by Mohamed Sharaf' },
+  { name: 'modern bedroom', meta: '2026 · calm & elegant', imgs: ['assets/bedroom-3.jpg', 'assets/bedroom-1.jpg'], ratios: ['1280/1600', '1195/1600'], alt: 'Contemporary modern bedroom by Mohamed Sharaf' },
+  { name: 'girl bedroom', meta: '2026 · poland', imgs: ['assets/girl-1.jpg', 'assets/girl-2.jpg'], ratios: ['1440/1600', '1440/1600'], alt: 'Girl Bedroom in pastel tones by Mohamed Sharaf' },
+  { name: "artist's music lounge", meta: '2026 · 3ds max · corona', imgs: ['assets/lounge-1.jpg', 'assets/lounge-2.jpg'], ratios: ['1360/1600', '1360/1600'], alt: "Artist's Music Lounge by Mohamed Sharaf" },
+  { name: 'black living & kitchen', meta: '2025 · dark & sculptural', imgs: ['assets/black-2.jpg', 'assets/black-1.jpg'], ratios: ['1600/1600', '1600/1600'], alt: 'Black Living and Kitchen by Mohamed Sharaf' },
+  { name: 'organic modern bedroom', meta: '2025 · biophilic retreat', imgs: ['assets/retreat-1.jpg', 'assets/retreat-2.jpg'], ratios: ['1400/1556', '1600/1600'], alt: 'Organic modern bedroom retreat by Mohamed Sharaf' },
 ]
-const SERVICES = [
-  ['Brand Identity','Logo design, visual identity, brand guidelines and stationery.'],
-  ['Social Media Design','Post templates, campaign key visuals and content systems.'],
-  ['UI / UX Design','Web and mobile interfaces, wireframes and design systems.'],
-  ['Print & Packaging','Packaging, posters, brochures and editorial layouts.'],
-]
+
+const INSTAGRAM = 'https://www.instagram.com/mohamedsharaf_designs'
+const BEHANCE = 'https://www.behance.net/mohamedsharf9'
+
+/* split headings into words (original .split-words behaviour).
+   `lines` is an array of lines; a <br/> is rendered between them. */
+function SplitWords({ as: Tag = 'h2', lines }) {
+  let idx = 0
+  return (
+    <Tag className="split-words">
+      {lines.map((line, li) => (
+        <span key={li}>
+          {li > 0 && <br />}
+          {line.split(/(\s+)/).filter(Boolean).map((part, i) =>
+            /^\s+$/.test(part)
+              ? ' '
+              : <span key={i} className="w" style={{ transitionDelay: `${idx++ * 55}ms` }}>{part}</span>)}
+        </span>
+      ))}
+    </Tag>
+  )
+}
+
+function Colon({ white = false, reveal = false }) {
+  return <div className={`colon${white ? ' white' : ''}${reveal ? ' rv' : ''}`}><i></i><i></i></div>
+}
 
 export default function App() {
-  const [sent, setSent] = useState(false)
-  const [menu, setMenu] = useState(false)
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [onDark, setOnDark] = useState(true)
+  const [shown, setShown] = useState(() => PROJECTS.map(() => 0))
+  const [lb, setLb] = useState(null) // { p, i } | null
+  const cursorRef = useRef(null)
+
+  /* theme toggle — starts from the system setting, switches in place */
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light' }, [dark])
+
+  /* lightbox keyboard + body scroll lock */
+  useEffect(() => {
+    if (!lb) return
+    document.body.style.overflow = 'hidden'
+    const step = n => setLb(cur => {
+      const p = PROJECTS[cur.p]
+      return { p: cur.p, i: (cur.i + n + p.imgs.length) % p.imgs.length }
+    })
+    const onKey = e => {
+      if (e.key === 'Escape') setLb(null)
+      if (e.key === 'ArrowLeft') step(-1)
+      if (e.key === 'ArrowRight') step(1)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.body.style.overflow = ''; document.removeEventListener('keydown', onKey) }
+  }, [lb])
+
+  /* menu: Escape closes (small accessibility polish) */
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = e => { if (e.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [menuOpen])
+
+  /* reveal on scroll, header colour over dark sections, parallax,
+     inner-image parallax, custom cursor + magnetic pills —
+     ported from the original animation layer */
+  useEffect(() => {
+    document.documentElement.classList.add('js')
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target) }
+    }), { threshold: .12 })
+    document.querySelectorAll('.rv, .split-words').forEach(el => io.observe(el))
+
+    const paras = document.querySelectorAll('[data-para]')
+    const pxImgs = document.querySelectorAll('.trio .imgbox img, .split .imgbox img, .proj .frame img')
+    let pxTick = false
+    function pxUpdate() {
+      pxTick = false
+      pxImgs.forEach(im => {
+        const r = im.parentElement.getBoundingClientRect()
+        if (r.bottom < 0 || r.top > innerHeight) return
+        const ratio = ((r.top + r.height / 2) - innerHeight / 2) / innerHeight
+        im.style.setProperty('--py', (ratio * -26).toFixed(1) + 'px')
+      })
+    }
+    function onScroll() {
+      let d = false
+      document.querySelectorAll('[data-dark]').forEach(s => {
+        const r = s.getBoundingClientRect()
+        if (r.top <= 70 && r.bottom >= 70) d = true
+      })
+      setOnDark(d)
+      paras.forEach(el => {
+        const r = el.parentElement.getBoundingClientRect()
+        if (r.bottom > 0 && r.top < innerHeight)
+          el.style.transform = 'scale(1.08) translateY(' + (r.top * -0.04) + 'px)'
+      })
+      if (!pxTick) { pxTick = true; requestAnimationFrame(pxUpdate) }
+    }
+    addEventListener('scroll', onScroll, { passive: true })
+    onScroll(); pxUpdate()
+
+    /* custom cursor + magnetic pills (fine pointers only) */
+    let raf, cleanupCursor = () => {}
+    if (matchMedia('(pointer:fine)').matches && cursorRef.current) {
+      const cur = cursorRef.current
+      let mx = -100, my = -100, cx = -100, cy = -100, shownCursor = false
+      const onMove = e => {
+        mx = e.clientX; my = e.clientY
+        if (!shownCursor) { shownCursor = true; cx = mx; cy = my; cur.style.opacity = '1' }
+      }
+      const loop = () => {
+        cx += (mx - cx) * .16; cy += (my - cy) * .16
+        cur.style.transform = 'translate(' + cx + 'px,' + cy + 'px) translate(-50%,-50%)'
+        raf = requestAnimationFrame(loop)
+      }
+      const onOver = e => {
+        cur.classList.toggle('view', !!e.target.closest('.proj'))
+        cur.classList.toggle('link', !e.target.closest('.proj') && !!e.target.closest('a,button'))
+      }
+      addEventListener('mousemove', onMove)
+      document.addEventListener('mouseover', onOver)
+      loop()
+      const pillCleanups = []
+      document.querySelectorAll('.pill').forEach(pill => {
+        const enter = () => { pill.style.transitionDelay = '0s' }
+        const move = e => {
+          const r = pill.getBoundingClientRect()
+          pill.style.transform = 'translate(' + ((e.clientX - r.left - r.width / 2) * .28) + 'px,' + ((e.clientY - r.top - r.height / 2) * .38) + 'px)'
+        }
+        const leave = () => { pill.style.transform = '' }
+        pill.addEventListener('mouseenter', enter)
+        pill.addEventListener('mousemove', move)
+        pill.addEventListener('mouseleave', leave)
+        pillCleanups.push(() => {
+          pill.removeEventListener('mouseenter', enter)
+          pill.removeEventListener('mousemove', move)
+          pill.removeEventListener('mouseleave', leave)
+        })
+      })
+      cleanupCursor = () => {
+        removeEventListener('mousemove', onMove)
+        document.removeEventListener('mouseover', onOver)
+        cancelAnimationFrame(raf)
+        pillCleanups.forEach(fn => fn())
+      }
+    }
+    return () => { io.disconnect(); removeEventListener('scroll', onScroll); cleanupCursor() }
+  }, [])
+
+  const show = (pi, i) => setShown(s => s.map((v, j) => (j === pi ? i : v)))
+  const stepLb = n => setLb(cur => {
+    const p = PROJECTS[cur.p]
+    return { p: cur.p, i: (cur.i + n + p.imgs.length) % p.imgs.length }
+  })
+
   return (
-    <div className="min-h-screen">
-      <header className="fixed top-0 inset-x-0 z-40 bg-black/70 backdrop-blur border-b border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between">
-          <a href="#" className="font-bold text-lg leading-none">MOHAMED SHARAF<span className="block text-amber-400 text-xs tracking-[.35em] mt-1">DESIGNS</span></a>
-          <nav className="hidden md:flex gap-8 font-semibold text-white/70">
-            <a href="#work" className="hover:text-amber-400">Work</a>
-            <a href="#services" className="hover:text-amber-400">Services</a>
-            <a href="#process" className="hover:text-amber-400">Process</a>
-            <a href="#contact" className="hover:text-amber-400">Contact</a>
-          </nav>
-          <div className="flex items-center gap-3">
-            <a href="#contact" className="hidden sm:inline-block bg-amber-400 text-black font-bold px-5 py-2.5 rounded-full hover:bg-white transition">Start a project</a>
-            <button onClick={() => setMenu(!menu)} className="md:hidden text-2xl px-2" aria-label="Menu">☰</button>
-          </div>
+    <>
+      <header id="hdr" className={onDark ? 'on-dark' : ''}>
+        <a className="logo" href="#top">sharaf:</a>
+        <a className="pill" href={INSTAGRAM} target="_blank" rel="noopener">contact us <span className="arr">→</span></a>
+        <div className="hdr-right">
+          <button className="theme-btn" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-pressed={dark} onClick={() => setDark(d => !d)}>
+            <svg className="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 1 1 10.5 4a7 7 0 0 0 9.5 9.5z" /></svg>
+            <svg className="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+          </button>
+          <button className="menu-btn" aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>menu</button>
         </div>
-        {menu && <nav className="md:hidden px-6 pb-5 flex flex-col gap-3 font-semibold text-white/80">
-          {['work','services','process','contact'].map(s =>
-            <a key={s} href={`#${s}`} onClick={() => setMenu(false)} className="capitalize">{s}</a>)}
-        </nav>}
       </header>
 
-      <section className="relative pt-32 sm:pt-40 pb-16 overflow-hidden">
-        <div className="absolute -top-32 -right-32 w-[28rem] h-[28rem] bg-amber-500/20 rounded-full blur-3xl" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 relative grid lg:grid-cols-2 gap-12 items-center">
-          <div className="reveal">
-            <p className="text-amber-400 font-bold tracking-[.3em] text-sm">DESIGN STUDIO — CAIRO, EGYPT</p>
-            <h1 className="text-5xl sm:text-7xl font-bold leading-[1.02] mt-5">Design that<br/><span className="text-stroke">gets</span> <span className="text-amber-400">noticed.</span></h1>
-            <p className="text-white/60 text-lg mt-6 max-w-lg leading-relaxed">Mohamed Sharaf Designs crafts bold identities, social campaigns and interfaces for brands that refuse to blend in.</p>
-            <div className="flex flex-wrap gap-3 mt-9">
-              <a href="#work" className="bg-amber-400 text-black font-bold px-7 py-3.5 rounded-full hover:bg-white transition">See the work</a>
-              <a href="#services" className="border border-white/30 font-bold px-7 py-3.5 rounded-full hover:border-amber-400 hover:text-amber-400 transition">What we do</a>
-            </div>
-          </div>
-          <div className="relative reveal">
-            <img src="images/hero.jpg" alt="Designer workspace with colour swatches" className="rounded-[2rem] w-full aspect-[4/3] object-cover" />
-            <div className="absolute -bottom-5 left-5 bg-amber-400 text-black rounded-2xl px-5 py-3 font-bold shadow-xl">Branding · Social · UI/UX</div>
-          </div>
-        </div>
-      </section>
-
-      <div className="border-y border-white/10 py-4 overflow-hidden" aria-hidden="true">
-        <div className="marquee flex whitespace-nowrap gap-10 font-bold text-xl text-white/40 w-max">
-          {Array(2).fill(['BRAND IDENTITY','SOCIAL MEDIA','UI / UX','PACKAGING','PRINT','ART DIRECTION']).flat()
-            .map((t,i) => <span key={i}>{t} <span className="text-amber-400">✦</span></span>)}
+      <div className={`overlay${menuOpen ? ' open' : ''}`} aria-hidden={!menuOpen}>
+        <button className="close" onClick={() => setMenuOpen(false)}>close</button>
+        <nav>
+          <a href="#projects" onClick={() => setMenuOpen(false)}>: projects</a>
+          <a href="#studio" onClick={() => setMenuOpen(false)}>: studio</a>
+          <a href="#services" onClick={() => setMenuOpen(false)}>: services</a>
+          <a href="#contact" onClick={() => setMenuOpen(false)}>: contact</a>
+        </nav>
+        <div className="ov-foot">
+          <a href={INSTAGRAM} target="_blank" rel="noopener">instagram — @mohamedsharaf_designs</a>
+          <a href={BEHANCE} target="_blank" rel="noopener">behance — mohamed sharaf</a>
         </div>
       </div>
 
-      <section id="work" className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
-        <p className="text-amber-400 font-bold tracking-[.3em] text-sm">SELECTED WORK</p>
-        <h2 className="text-4xl sm:text-5xl font-bold mt-3 mb-10">What the studio makes</h2>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 auto-rows-fr">
-          {WORKS.map(w => <WorkCard key={w.title} w={w} tall={w.tall} />)}
-        </div>
-        <p className="text-white/40 text-sm mt-6">Concept showcase — pieces above illustrate the studio's design directions.</p>
-      </section>
-
-      <section id="services" className="bg-white text-black">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
-          <p className="text-amber-600 font-bold tracking-[.3em] text-sm">SERVICES</p>
-          <h2 className="text-4xl sm:text-5xl font-bold mt-3 mb-10">Everything your brand needs</h2>
-          <div className="grid sm:grid-cols-2 gap-5">
-            {SERVICES.map(([t,d],i) => (
-              <div key={t} className="group border-2 border-black/10 rounded-3xl p-7 hover:border-black hover:bg-amber-50 transition reveal">
-                <p className="font-bold text-amber-600">0{i+1}</p>
-                <h3 className="text-2xl font-bold mt-2">{t}</h3>
-                <p className="text-black/60 mt-2 leading-relaxed">{d}</p>
-              </div>))}
+      <main id="top">
+        <section className="hero" data-dark>
+          <div className="ph" data-para style={{ backgroundImage: 'url(assets/hero.jpg)' }}>
+            <img src="assets/hero.jpg" alt="Living Area by Mohamed Sharaf — warm contemporary living room with terracotta ceiling" />
           </div>
-          <div className="grid lg:grid-cols-2 gap-10 items-center mt-16">
-            <img src="images/desk.jpg" alt="Design desk with sketches and laptop" className="rounded-[2rem] w-full aspect-[4/3] object-cover" loading="lazy" />
-            <div>
-              <h3 className="text-3xl sm:text-4xl font-bold leading-tight">From first sketch to final files — one pair of hands, full attention.</h3>
-              <p className="text-black/60 mt-4 leading-relaxed">You work directly with the designer. No account managers, no hand-offs, no lost feedback between departments.</p>
-              <div className="flex gap-10 mt-8">
-                {[['48h','First concepts'],['3','Revision rounds'],['100%','Source files']].map(([n,l]) =>
-                  <div key={l}><p className="text-3xl font-bold">{n}</p><p className="text-black/50 font-semibold text-sm">{l}</p></div>)}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+          <h1>
+            <span className="line"><span>interiors reimagined</span></span>
+            <span className="line"><span>for the way you live</span></span>
+          </h1>
+          <div className="scroll">scroll</div>
+        </section>
 
-      <section id="process" className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
-        <p className="text-amber-400 font-bold tracking-[.3em] text-sm">PROCESS</p>
-        <h2 className="text-4xl sm:text-5xl font-bold mt-3 mb-10">How a project runs</h2>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {[['Discover','We dig into your brand, audience and competitors.'],
-            ['Concept','Two or three distinct directions, presented with rationale.'],
-            ['Refine','We sharpen the chosen direction through feedback rounds.'],
-            ['Deliver','Final files, guidelines and everything ready to launch.']].map(([t,d],i) => (
-            <div key={t} className="bg-white/5 border border-white/10 rounded-3xl p-7 reveal hover:border-amber-400/60 transition">
-              <p className="text-5xl font-bold text-amber-400/90">0{i+1}</p>
-              <h3 className="text-xl font-bold mt-4">{t}</h3>
-              <p className="text-white/60 mt-2 leading-relaxed">{d}</p>
-            </div>))}
-        </div>
-        <img src="images/studio.jpg" alt="Studio team collaborating" className="rounded-[2rem] w-full aspect-[21/9] object-cover mt-10" loading="lazy" />
-      </section>
+        <section className="statement rv">
+          <Colon />
+          <SplitWords lines={['warm minimalism, cinematic light,', 'and spaces that feel like home']} />
+          <p>Mohamed Sharaf is an interior designer and 3D visualizer from Egypt, designing calm, luxurious interiors — from living areas and bedrooms to children’s rooms that grow with the child.</p>
+        </section>
 
-      <section id="contact" className="max-w-7xl mx-auto px-4 sm:px-6 pb-20">
-        <div className="bg-amber-400 text-black rounded-[2rem] p-7 sm:p-12 grid lg:grid-cols-2 gap-10">
-          <div>
-            <h2 className="text-4xl sm:text-5xl font-bold leading-tight">Have a brand to build?</h2>
-            <p className="mt-4 text-black/70 font-semibold leading-relaxed">Tell us about the project — what it is, who it's for, and when you need it. We reply within one working day.</p>
+        <section className="wrap" aria-label="Selected interiors">
+          <div className="sec-head rv"><h2>: selected</h2><span className="count">03 interiors</span></div>
+          <div className="trio">
+            <figure className="a card rv"><div className="imgbox"><img src="assets/black-1.jpg" alt="Black Living and Kitchen — dark sculptural chair detail" loading="lazy" decoding="async" /></div><figcaption>black living &amp; kitchen <span>2025</span></figcaption></figure>
+            <figure className="b card rv"><div className="imgbox"><img src="assets/retreat-1.jpg" alt="Organic modern bedroom with warm earthy tones" loading="lazy" decoding="async" /></div><figcaption>organic modern bedroom <span>2025</span></figcaption></figure>
+            <figure className="c card rv"><div className="imgbox"><img src="assets/girl-2.jpg" alt="Girl Bedroom — pastel drawer unit with cloud lamp" loading="lazy" decoding="async" /></div><figcaption>girl bedroom <span>2026</span></figcaption></figure>
           </div>
-          {sent
-            ? <div className="grid place-items-center text-center py-10">
-                <div><p className="text-5xl">✓</p><p className="font-bold text-2xl mt-3">Message received.</p>
-                <p className="text-black/60 font-semibold mt-1">We'll get back to you soon.</p></div>
-              </div>
-            : <form onSubmit={e => { e.preventDefault(); setSent(true) }} className="space-y-3">
-                <input required placeholder="Your name" className="w-full rounded-2xl px-5 py-3.5 font-semibold outline-none focus:ring-2 ring-black" />
-                <input required type="email" placeholder="Email address" className="w-full rounded-2xl px-5 py-3.5 font-semibold outline-none focus:ring-2 ring-black" />
-                <select className="w-full rounded-2xl px-5 py-3.5 font-semibold outline-none focus:ring-2 ring-black bg-white">
-                  {SERVICES.map(([t]) => <option key={t}>{t}</option>)}
-                </select>
-                <textarea required rows="4" placeholder="About your project…" className="w-full rounded-2xl px-5 py-3.5 font-semibold outline-none focus:ring-2 ring-black resize-none" />
-                <button className="w-full bg-black text-white font-bold py-4 rounded-full hover:bg-neutral-800 active:scale-[.99] transition">Send enquiry</button>
-              </form>}
+        </section>
+
+        <section className="projects wrap" id="projects">
+          <div className="sec-head rv"><h2>: projects</h2><span className="count">06 projects · 2025 — 2026</span></div>
+          <div className="masonry" id="grid">
+            {PROJECTS.map((p, pi) => (
+              <article key={p.name} className="proj card rv" onClick={() => setLb({ p: pi, i: shown[pi] })}>
+                <div className="frame" style={{ aspectRatio: p.ratios[shown[pi]] }}>
+                  {p.imgs.map((s, i) => (
+                    <img key={s} className={i === shown[pi] ? 'on' : ''} src={s} alt={p.alt} loading="lazy" decoding="async" />
+                  ))}
+                  <div className="dots">
+                    {p.imgs.map((_, i) => (
+                      <button key={i} className={i === shown[pi] ? 'on' : ''} aria-label={`Show image ${i + 1} of ${p.name}`}
+                        onClick={e => { e.stopPropagation(); show(pi, i) }}><i></i></button>
+                    ))}
+                  </div>
+                </div>
+                <div className="card-foot">
+                  <div><h3>: {p.name}</h3><p className="meta">{p.meta}</p></div>
+                  <span className="idx">0{pi + 1} / 06</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="call wrap rv">
+          <div className="card">
+            <SplitWords lines={['find a space that', 'fits your lifestyle']} />
+            <a className="pill" href={INSTAGRAM} target="_blank" rel="noopener">explore projects <span className="arr">→</span></a>
+          </div>
+        </section>
+
+        <section className="full" data-dark>
+          <div className="ph" data-para style={{ backgroundImage: 'url(assets/full.jpg)' }}>
+            <img src="assets/full.jpg" alt="Organic modern bedroom in warm and navy tones" loading="lazy" decoding="async" />
+          </div>
+          <div className="txt rv">
+            <Colon white />
+            <SplitWords lines={['we are sharaf: — designing and visualizing interiors from egypt, for homes everywhere']} />
+          </div>
+        </section>
+
+        <section className="split wrap" id="studio">
+          <div className="txt card rv">
+            <p>We design residential interiors — <b>living areas, bedrooms, kitchens and kids’ rooms</b> — each one built on warm earthy tones, clean architectural lines and soft ambient lighting.</p>
+            <p style={{ marginTop: '1.2em' }}>Every project is designed and visualized by Mohamed Sharaf, so you see your space in photorealistic detail before a single wall is touched.</p>
+          </div>
+          <figure className="card rv"><div className="imgbox"><img src="assets/lounge-2.jpg" alt="Artist's Music Lounge — colourful lounge interior" loading="lazy" decoding="async" /></div></figure>
+        </section>
+
+        <section className="services wrap" id="services">
+          <div className="sec-head rv"><h2>: what we do</h2><span className="count">04 services</span></div>
+          <div className="svc-grid">
+            <div className="svc card rv"><span className="num">01</span><h3>interior design</h3><p>living · bedroom · kitchen · kids</p></div>
+            <div className="svc card rv"><span className="num">02</span><h3>3d visualization</h3><p>photorealistic renders</p></div>
+            <div className="svc card rv"><span className="num">03</span><h3>concept &amp; mood</h3><p>materials · colour · lighting</p></div>
+            <div className="svc card rv"><span className="num">04</span><h3>tools</h3><p>3ds max · corona · v-ray · sketchup · photoshop</p></div>
+          </div>
+        </section>
+
+        <section className="marquee" aria-hidden="true">
+          <div className="mq-track">
+            <span>sharaf: <em>interior design</em> — 3d visualization — <em>warm minimalism</em> — </span>
+            <span>sharaf: <em>interior design</em> — 3d visualization — <em>warm minimalism</em> — </span>
+          </div>
+        </section>
+
+        <Footer />
+      </main>
+
+      <div id="cursor" ref={cursorRef} aria-hidden="true"><span>view</span></div>
+
+      <div className={`lb${lb ? ' open' : ''}`} role="dialog" aria-label="Project viewer"
+        onClick={e => { if (e.target === e.currentTarget) setLb(null) }}>
+        <button className="x" onClick={() => setLb(null)}>close</button>
+        <button className="nav prev" aria-label="Previous image" onClick={() => stepLb(-1)}>←</button>
+        {lb && (
+          <img key={`${lb.p}-${lb.i}`} className="pop" src={PROJECTS[lb.p].imgs[lb.i]} alt={PROJECTS[lb.p].alt} />
+        )}
+        <button className="nav next" aria-label="Next image" onClick={() => stepLb(1)}>→</button>
+        <div className="cap">
+          <span>{lb ? `: ${PROJECTS[lb.p].name}` : ''}</span>
+          <small>{lb ? `${PROJECTS[lb.p].meta} · ${lb.i + 1} / ${PROJECTS[lb.p].imgs.length}` : ''}</small>
         </div>
-      </section>
-      <Footer />
-    </div>
+      </div>
+    </>
   )
 }
